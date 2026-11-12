@@ -11,6 +11,7 @@ import { WhatsAppChannels } from "../whatsapp/resolveAdapter";
 import { notifyAssignee } from "./assignmentNotice";
 import { defaultAssignmentFor } from "./clientAssignment";
 import { composeIntakeAck } from "./taskMessages";
+import { alertAdminsOfUnrecognized } from "./unrecognizedAlert";
 
 export interface TaskIntakeParams {
   source: string;
@@ -50,6 +51,13 @@ export async function handleIncomingTaskMessage(params: TaskIntakeParams) {
       text: parsed.description,
       chatName: params.chatName,
     });
+    // Nothing goes back to the chat itself, still: nothing was logged for
+    // them. But somebody here has to know, or the message just sits on the
+    // panel — see unrecognizedAlert.ts. Never throws.
+    await alertAdminsOfUnrecognized(
+      { chatId: params.chatId, chatName: params.chatName, text: parsed.description },
+      params.channels
+    );
     return null;
   }
 

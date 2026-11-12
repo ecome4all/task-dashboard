@@ -29,6 +29,10 @@ function errorMessage(err: unknown): string {
   return err instanceof ApiError ? err.message : "Something went wrong. Try again.";
 }
 
+// The "+ New client…" choice in an Unrecognized Senders row's picker. Not a
+// client id — those are cuids, so nothing real can collide with it.
+const NEW_CLIENT = "__new_client__";
+
 interface ClientSummaryRow {
   name: string;
   total: number;
@@ -57,6 +61,9 @@ export default function Clients({ onOpenClient }: { onOpenClient: (id: string) =
   // with a box that narrows the list as you type.
   const [search, setSearch] = useState("");
   const [linkChoice, setLinkChoice] = useState<Record<string, string>>({});
+  // The name typed for "+ New client…" on an Unrecognized Senders row, keyed
+  // by chat. Unset means "use the chat's own name", which is what it starts as.
+  const [newClientNames, setNewClientNames] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [actionError, setActionError] = useState("");
@@ -228,9 +235,50 @@ export default function Clients({ onOpenClient }: { onOpenClient: (id: string) =
     }
   }
 
+  // A sender nobody has set up yet: make the client and link the chat to it in
+  // one go, from the row itself. Without this the only way in was to add the
+  // client in the form above, find the row again, and pick the new name from
+  // the list — and staff who didn't know that were stuck, because the alert
+  // they get (unrecognizedAlert.ts) sends them straight here.
+  //
+  // Two requests, not one: if the link fails after the client is made (the
+  // chat was linked elsewhere in the meantime, say), the client is kept and
+  // shows up in the list, and the error says what went wrong. The row stays,
+  // so picking that client and pressing Link finishes the job.
+  async function handleCreateAndLinkSender(sender: UnrecognizedSender) {
+    const name = (newClientNames[sender.chatId] ?? sender.chatName ?? "").trim();
+    if (!name) {
+      setActionError("Give the new client a name first.");
+      return;
+    }
+    setActionError("");
+    let client: Client;
+    try {
+      client = await createClient({ name });
+    } catch (err) {
+      setActionError(errorMessage(err));
+      return;
+    }
+    setClients((prev) => [...prev, client].sort((a, b) => a.name.localeCompare(b.name)));
+    try {
+      const group = await addClientWhatsappGroup(client.id, sender.chatId, sender.chatName ?? undefined);
+      setClients((prev) =>
+        prev.map((c) => (c.id === client.id ? { ...c, whatsappGroups: [...c.whatsappGroups, group] } : c))
+      );
+      setUnrecognizedSenders((prev) => prev.filter((s) => s.chatId !== sender.chatId));
+    } catch (err) {
+      setLinkChoice((prev) => ({ ...prev, [sender.chatId]: client.id }));
+      setActionError(`${client.name} was created, but linking the chat failed: ${errorMessage(err)}`);
+    }
+  }
+
   async function handleLinkSender(sender: UnrecognizedSender) {
     const clientId = linkChoice[sender.chatId];
     if (!clientId) return;
+    if (clientId === NEW_CLIENT) {
+      await handleCreateAndLinkSender(sender);
+      return;
+    }
     setActionError("");
     try {
       const group = await addClientWhatsappGroup(clientId, sender.chatId, sender.chatName ?? undefined);
@@ -407,12 +455,26 @@ export default function Clients({ onOpenClient }: { onOpenClient: (id: string) =
                           }
                         >
                           <option value="">Select client…</option>
+                          <option value={NEW_CLIENT}>+ New client…</option>
                           {clients.map((client) => (
                             <option key={client.id} value={client.id}>{client.name}</option>
                           ))}
                         </select>
+                        {linkChoice[sender.chatId] === NEW_CLIENT && (
+                          <input
+                            className="field-input"
+                            placeholder="New client's name"
+                            value={newClientNames[sender.chatId] ?? sender.chatName ?? ""}
+                            onChange={(e) =>
+                              setNewClientNames((prev) => ({ ...prev, [sender.chatId]: e.target.value }))
+                            }
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") handleLinkSender(sender);
+                            }}
+                          />
+                        )}
                         <button className="btn btn-primary btn-sm" onClick={() => handleLinkSender(sender)}>
-                          Link
+                          {linkChoice[sender.chatId] === NEW_CLIENT ? "Create & link" : "Link"}
                         </button>
                       </div>
                     </td>

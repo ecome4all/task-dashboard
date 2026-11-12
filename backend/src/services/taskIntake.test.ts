@@ -193,8 +193,32 @@ describe("handleIncomingTaskMessage", () => {
       chatName: "Unknown Group",
     });
     expect(taskRepository.create).not.toHaveBeenCalled();
+    // No admin with a number in this test, so nothing goes anywhere — and
+    // in particular nothing goes back to the unknown chat.
     expect(channels.periskope.sendMessage).not.toHaveBeenCalled();
     expect(task).toBeNull();
+  });
+
+  it("alerts admins, not the sender, when a task message comes from an unknown chat", async () => {
+    vi.mocked(clientRepository.findByChatId).mockResolvedValue(null);
+    vi.mocked(employeeRepository.list).mockResolvedValue([
+      { id: "e1", name: "Jayvant", role: "admin", active: true, phone: "919000000011" },
+    ] as any);
+    const channels = fakeChannels();
+
+    await handleIncomingTaskMessage({
+      source: "whatsapp_group",
+      chatId: "919999999999-123@g.us",
+      chatName: "Unknown Group",
+      text: "task: please help",
+      channels,
+    });
+
+    expect(channels.periskope.sendMessage).toHaveBeenCalledTimes(1);
+    const [to, body] = channels.periskope.sendMessage.mock.calls[0];
+    expect(to).toBe("919000000011");
+    expect(body).toContain("From: Unknown Group");
+    expect(body).toContain('"please help"');
   });
 
   it("passes the individual sender's phone through to the client lookup, for group messages", async () => {
