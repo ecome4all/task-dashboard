@@ -10,6 +10,7 @@ import { defaultAssignmentFor } from "./clientAssignment";
 import { WhatsAppChannels } from "../whatsapp/resolveAdapter";
 import { clientRepository } from "../repositories/clientRepository";
 import { buildReport, ReportKind } from "./weeklyReportPreview";
+import { lastFinishedWeekDate } from "./reportPeriod";
 import {
   RunResult,
   SEND_GAP_MS,
@@ -338,7 +339,11 @@ export async function runScheduledReports(now: Date, channels: WhatsAppChannels)
 
     let message: string;
     try {
-      const report = await buildReport(sheet.sheetUrl, config.kind, now);
+      // The SKU report covers the last finished week, the same week the
+      // Reports screen opens on. Its tab holds every week of the month, and
+      // the week under way has no complete figures yet.
+      const reportDate = config.kind === "weekly_sku" ? lastFinishedWeekDate(now) : now;
+      const report = await buildReport(sheet.sheetUrl, config.kind, reportDate);
       if (!hasSomethingToSend(report)) {
         results.push({ clientName: reportedAs, sent: false, skipped: "no figures for this period" });
         continue;

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { findDailyRowForDate, findWeeklyRowFields, findSkuRows, findMonthlyRowFields } from "./reportPeriod";
+import { findDailyRowForDate, findWeeklyRowFields, findSkuRows, findMonthlyRowFields, lastFinishedWeekDate } from "./reportPeriod";
 import { SheetTab } from "./googleSheets";
 
 // These fixtures are the actual shapes read out of a real generated client
@@ -127,10 +127,44 @@ describe("Weekly SKU Sales tab", () => {
     ],
   };
 
-  it("reports only the most recent week's block", () => {
-    const rows = findSkuRows(tab, "August", 1);
-    expect(rows).toHaveLength(2);
-    expect(rows[0].fields.find((f) => f.label === "Spend")?.value).toBe("7779.85");
+  // The blocks run Week 1, Week 2, ... down the tab, so the week asked for
+  // picks the block by position.
+  it("reports the block for the week asked for", () => {
+    const week1 = findSkuRows(tab, "August", 1);
+    expect(week1).toHaveLength(2);
+    expect(week1[0].fields.find((f) => f.label === "Spend")?.value).toBe("7306.36");
+
+    const week2 = findSkuRows(tab, "August", 2);
+    expect(week2).toHaveLength(2);
+    expect(week2[0].fields.find((f) => f.label === "Spend")?.value).toBe("7779.85");
+  });
+
+  it("returns nothing for a week the tab has no block for", () => {
+    expect(findSkuRows(tab, "August", 3)).toEqual([]);
+  });
+
+  // As the real sheets lay it out: a label row and blank rows between blocks.
+  // The label belongs to no product and must not shift which block is which.
+  it("ignores the week label and blank rows between blocks", () => {
+    const labelled: SheetTab = {
+      headers: ["ASIN", "Name", "Spend"],
+      rows: [
+        ["B0FTSMLVJB", "Mini Case - 1", "100"],
+        [],
+        ["WEEK 2 ( 8th to 14th Nov)"],
+        ["ASIN", "Name", "Spend"],
+        ["B0FTSMLVJB", "Mini Case - 1", "200"],
+        [],
+        ["", "WEEK 3 ( 15th to 21st Nov)"],
+        ["ASIN", "Name", "Spend"],
+        ["B0FTSMLVJB", "Mini Case - 1", "300"],
+      ],
+    };
+    for (const [week, spend] of [[1, "100"], [2, "200"], [3, "300"]] as const) {
+      const rows = findSkuRows(labelled, "November", week);
+      expect(rows).toHaveLength(1);
+      expect(rows[0].fields.find((f) => f.label === "Spend")?.value).toBe(spend);
+    }
   });
 
   // Before this, the repeated header row came back as a product called "ASIN".
@@ -143,9 +177,9 @@ describe("Weekly SKU Sales tab", () => {
     expect(rows.some((r) => r.fields.some((f) => f.value.includes("#DIV/0!")))).toBe(false);
   });
 
-  // The final block is often next week's, pre-filled with product names but
-  // no figures. Reporting it gave the client a list of names and no numbers.
-  it("skips a trailing block that has names but no figures", () => {
+  // A week not filled in yet can be pre-filled with product names but no
+  // figures. Reporting it gave the client a list of names and no numbers.
+  it("returns nothing for a week that has names but no figures", () => {
     const withEmptyLast: SheetTab = {
       headers: ["ASIN", "Name", "Spend", "Order"],
       rows: [
@@ -154,14 +188,33 @@ describe("Weekly SKU Sales tab", () => {
         ["B0FTSMLVJB", "Mini Case - 1", "", ""],
       ],
     };
-    const rows = findSkuRows(withEmptyLast, "August", 1);
-    expect(rows).toHaveLength(1);
-    expect(rows[0].fields.find((f) => f.label === "Spend")?.value).toBe("7779.85");
+    expect(findSkuRows(withEmptyLast, "August", 2)).toEqual([]);
+    expect(findSkuRows(withEmptyLast, "August", 1)).toHaveLength(1);
   });
 
+  // Not split by week at all, so there is nothing to choose between: whichever
+  // week is asked for, the whole tab is the report, as before.
   it("still works on a tab with a single block and no repeated headers", () => {
     const single: SheetTab = { headers: tab.headers, rows: tab.rows.slice(0, 2) };
     expect(findSkuRows(single, "August", 1)).toHaveLength(2);
+    expect(findSkuRows(single, "August", 4)).toHaveLength(2);
+  });
+});
+
+describe("lastFinishedWeekDate", () => {
+  const cases: [Date, Date][] = [
+    // Week 1 → Week 4 of the month before.
+    [new Date(2026, 11, 7), new Date(2026, 10, 25)],
+    [new Date(2026, 11, 1), new Date(2026, 10, 25)],
+    // Across the year: early January → December's Week 4.
+    [new Date(2027, 0, 3), new Date(2026, 11, 25)],
+    // Weeks 2–4 → the week before, same month.
+    [new Date(2026, 11, 8), new Date(2026, 11, 4)],
+    [new Date(2026, 11, 16), new Date(2026, 11, 11)],
+    [new Date(2026, 11, 31), new Date(2026, 11, 18)],
+  ];
+  it.each(cases)("on %s it is a day in the week before", (today, expected) => {
+    expect(lastFinishedWeekDate(today)).toEqual(expected);
   });
 });
 

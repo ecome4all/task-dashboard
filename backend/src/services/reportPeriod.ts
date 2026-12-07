@@ -251,6 +251,21 @@ export function findMonthlyRowFields(
   return fields.some((f) => looksNumeric(f.value)) ? fields : null;
 }
 
+// The week a weekly report defaults to: the last one that has finished, in the
+// client's own week convention (see currentWeekNumber). A week still under way
+// has no complete figures, so it is not what "this week's report" means when
+// it is sent. Returns a day inside that week, which is what every report is
+// asked for with.
+//
+// In Week 1 of a month that is Week 4 of the month before, so on 3 December it
+// is 25 November.
+export function lastFinishedWeekDate(today: Date): Date {
+  const week = currentWeekNumber(today);
+  const dayInWeek = (w: number) => (w - 1) * 7 + 4; // 4th, 11th, 18th, 25th
+  if (week === 1) return new Date(today.getFullYear(), today.getMonth() - 1, dayInWeek(4));
+  return new Date(today.getFullYear(), today.getMonth(), dayInWeek(week - 1));
+}
+
 // SKU tab: one row per SKU rather than one row per period, so this returns
 // many groups where the weekly tab returns one. Month/Week columns are
 // optional — a sheet that keeps only the current week's SKUs has no need
@@ -280,8 +295,8 @@ export function findSkuRows(
   // therefore reported every week at once, with the header rows themselves
   // appearing as products called "ASIN".
   //
-  // So: split on the repeated headers, and report only the last block — the
-  // most recent week, which is what a weekly report is about.
+  // So: split on the repeated headers, and report the block for the week asked
+  // about.
   const blocks: string[][][] = [[]];
   for (const row of tab.rows) {
     const cell = (row[skuIdx] ?? "").trim();
@@ -291,16 +306,33 @@ export function findSkuRows(
     }
     blocks[blocks.length - 1].push(row);
   }
-  // The final block is often next week's, pre-filled with product names but
-  // no figures yet. Take the last block that actually has numbers in it.
-  const latest =
-    blocks
-      .filter((b) =>
-        b.some((r) => r.some((cell, i) => i !== skuIdx && looksNumeric(cell ?? "")))
-      )
-      .pop() ?? [];
 
-  return latest
+  // Which block is which week is read off its position: the first block is
+  // Week 1, the second Week 2, and so on. Every real sheet read on 7 Dec holds
+  // one month's four weeks top to bottom like that.
+  //
+  // Not off the "WEEK 2 ( 8th to 14th Nov)" label above a block, which is the
+  // obvious alternative and is not reliable: it is missing on some sheets, sits
+  // in column B on others, and its month is routinely wrong — the blocks are
+  // overwritten in place each month and the labels are not, so one sheet reads
+  // "December", "December", "October" down its weeks.
+  //
+  // That in-place overwrite is also why this no longer takes "the last block
+  // with figures in it". Every block always has figures — last month's, until
+  // this month's are typed over them — so that rule picked Week 4 all month
+  // long and, by mid-month, sent the client the previous month's numbers.
+  //
+  // A tab with no repeated headers at all is not split by week, so there is
+  // nothing to pick between; it is reported whole, as it always was.
+  const block = blocks.length === 1 ? blocks[0] : blocks[weekNumber - 1] ?? [];
+
+  // A block pre-filled with product names but no figures yet is a week nobody
+  // has filled in. Reporting it would give the client a list of names and no
+  // numbers.
+  const hasFigures = block.some((r) => r.some((cell, i) => i !== skuIdx && looksNumeric(cell ?? "")));
+  if (!hasFigures) return [];
+
+  return block
     .filter((row) => {
       // Only applied when the columns exist — most SKU tabs have neither.
       const weekMatches = weekIdx === -1 || weekNumberIn(row[weekIdx] ?? "") === weekNumber;

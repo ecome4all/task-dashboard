@@ -215,6 +215,26 @@ function monthOf(date: string): string {
   return date.slice(0, 7); // YYYY-MM, what the month dropdown holds
 }
 
+// A day inside the last week that has finished — what the SKU report opens on.
+// The week under way has no complete figures, so "this week's SKU report" is
+// last week's. In Week 1 that is Week 4 of the month before (25 November, on
+// 3 December). Kept identical to lastFinishedWeekDate in
+// backend/src/services/reportPeriod.ts, which the automatic send uses.
+function lastFinishedWeekValue(): string {
+  const today = todayValue();
+  const week = weekOf(today);
+  if (week > 1) return `${monthOf(today)}-${DAY_IN_WEEK[week - 1]}`;
+  const now = new Date();
+  const previous = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+  return `${previous.getFullYear()}-${String(previous.getMonth() + 1).padStart(2, "0")}-${DAY_IN_WEEK[4]}`;
+}
+
+// The date a report opens on. The SKU report opens on last week, every other
+// report on today.
+function defaultDateFor(kind: ReportKind): string {
+  return kind === "weekly_sku" ? lastFinishedWeekValue() : todayValue();
+}
+
 // The months this screen offers, and the only ones it offers: this year's, up
 // to the one we are in. There is no year to pick anywhere here.
 //
@@ -571,7 +591,15 @@ export default function WeeklyReports() {
               <button
                 key={option}
                 className={`chip ${kind === option ? "active" : ""}`}
-                onClick={() => setKind(option)}
+                onClick={() => {
+                  // Moving onto or off the SKU report changes which period is
+                  // the sensible starting point, so the date follows. Between
+                  // the other reports the date chosen is kept, as before.
+                  if (option !== kind && (option === "weekly_sku" || kind === "weekly_sku")) {
+                    setDate(defaultDateFor(option));
+                  }
+                  setKind(option);
+                }}
                 disabled={sendingAll}
               >
                 {REPORT_KIND_LABEL[option]}
@@ -641,10 +669,22 @@ export default function WeeklyReports() {
                   onChange={(e) => setDate(`${monthOf(date)}-${DAY_IN_WEEK[Number(e.target.value)]}`)}
                   disabled={sendingAll}
                 >
-                  <option value={1}>Week 1 — 1st to 7th</option>
-                  <option value={2}>Week 2 — 8th to 14th</option>
-                  <option value={3}>Week 3 — 15th to 21st</option>
-                  <option value={4}>Week 4 — 22nd to month end</option>
+                  {[
+                    [1, "Week 1 — 1st to 7th"],
+                    [2, "Week 2 — 8th to 14th"],
+                    [3, "Week 3 — 15th to 21st"],
+                    [4, "Week 4 — 22nd to month end"],
+                  ].map(([week, label]) => (
+                    <option key={week} value={week}>
+                      {label}
+                      {/* Says which one is the default, so moving off it and
+                          back again doesn't depend on remembering. */}
+                      {kind === "weekly_sku" &&
+                      `${monthOf(date)}-${DAY_IN_WEEK[week as number]}` === lastFinishedWeekValue()
+                        ? " (last week)"
+                        : ""}
+                    </option>
+                  ))}
                 </select>
               </div>
             )}
@@ -680,14 +720,14 @@ export default function WeeklyReports() {
               </div>
             )}
 
-            {date !== todayValue() && (
+            {date !== defaultDateFor(kind) && (
               <button
                 className="btn btn-ghost"
-                onClick={() => setDate(todayValue())}
+                onClick={() => setDate(defaultDateFor(kind))}
                 disabled={sendingAll}
                 type="button"
               >
-                Back to today
+                {kind === "weekly_sku" ? "Back to last week" : "Back to today"}
               </button>
             )}
           </div>
