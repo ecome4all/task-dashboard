@@ -6,6 +6,7 @@ import {
   findDailyRowsInWeek,
   findDailyRowForDate,
   findDateBreak,
+  firstTableOnly,
   findSkuRows,
   findMonthlyRowFields,
   ReportField,
@@ -339,8 +340,11 @@ export async function buildReport(
   let dailyDate: string | undefined;
   let dateBreak: { from: string; to: string } | undefined;
 
-  const { tab, tabNames } = await readTabForKind(spreadsheetId, kind);
-  if (!tab) return { week, month, sections, emptyReason: "no_tab", tabsInSheet: tabNames };
+  const { tab: wholeTab, tabNames } = await readTabForKind(spreadsheetId, kind);
+  if (!wholeTab) return { week, month, sections, emptyReason: "no_tab", tabsInSheet: tabNames };
+  // The daily tab carries a side table of words beside its figures — see
+  // firstTableOnly. Other tabs are left whole: none has been seen with one.
+  const tab = kind === "daily" ? firstTableOnly(wholeTab) : wholeTab;
 
   // Set only where a section wasn't produced — see EmptyReason. "The row was
   // found but everything in it was blank" and "there is no such row" look
@@ -353,7 +357,7 @@ export async function buildReport(
 
   if (kind === "daily") {
     dateBreak = findDateBreak(tab, referenceDate) ?? undefined;
-    const latest = findDailyRowForDate(tab, referenceDate);
+    const latest = findDailyRowForDate(tab, referenceDate, undefined, (f) => onlyAgreedColumns(kind, f));
     const fields = latest ? onlyAgreedColumns(kind, latest.fields) : [];
     if (latest && fields.length > 0) {
       dailyDate = latest.date;

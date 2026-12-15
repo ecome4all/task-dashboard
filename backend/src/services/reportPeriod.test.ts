@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { currentWeekNumber, currentMonthName, findWeeklyRowFields, findDailyRowsInWeek, findDateBreak } from "./reportPeriod";
+import { currentWeekNumber, currentMonthName, findWeeklyRowFields, findDailyRowsInWeek, findDateBreak, findDailyRowForDate, firstTableOnly } from "./reportPeriod";
 
 describe("currentWeekNumber", () => {
   it("days 1-7 are week 1", () => {
@@ -145,5 +145,50 @@ describe("findDateBreak", () => {
 
   it("returns nothing for a tab with no Date column", () => {
     expect(findDateBreak({ headers: ["Spend"], rows: [["1"]] }, dec15)).toBeNull();
+  });
+});
+
+describe("findDailyRowForDate — only reported columns count as figures", () => {
+  // Parvotsav's Meesho tab, 15 Dec: Net Sales reads 0.00 on every blank day.
+  const tab = {
+    headers: ["Date", "Spend", "Sales", "Acos", "Net Sales", "Net TACOS"],
+    rows: [
+      ["13 December", "603.13", "6,087", "9.91%", "3,394.00", "17.77%"],
+      ["14 December", "", "", "#DIV/0!", "0.00", "#DIV/0!"],
+      ["15 December", "", "", "#DIV/0!", "0.00", "#DIV/0!"],
+    ],
+  };
+  const dec15 = new Date(2026, 11, 15);
+  const reported = (fields: { label: string; value: string }[]) =>
+    fields.filter((f) => ["Spend", "Sales", "Acos"].includes(f.label));
+
+  it("skips a blank day whose only number is in a column the report drops", () => {
+    expect(findDailyRowForDate(tab, dec15, undefined, reported)?.date).toBe("13 December");
+  });
+
+  it("returns only the kept columns", () => {
+    expect(findDailyRowForDate(tab, dec15, undefined, reported)?.fields.map((f) => f.label)).toEqual([
+      "Spend", "Sales", "Acos",
+    ]);
+  });
+});
+
+describe("firstTableOnly", () => {
+  // YouBuild's daily tab, 15 Dec: a side table of words two blank columns
+  // to the right, whose "Orders" and "Sales" were sent as figures.
+  it("drops everything from the first column with no heading", () => {
+    const tab = {
+      headers: ["Date", "Spend", "Sales", "", "", "date", "Orders", "Sales"],
+      rows: [["10 December", "468", "486", "", "", "3/11/2026", "OKK", "okk"]],
+    };
+    expect(firstTableOnly(tab)).toEqual({
+      headers: ["Date", "Spend", "Sales"],
+      rows: [["10 December", "468", "486"]],
+    });
+  });
+
+  it("leaves a tab with no blank heading alone", () => {
+    const tab = { headers: ["Date", "Spend"], rows: [["1 December", "34"]] };
+    expect(firstTableOnly(tab)).toBe(tab);
   });
 });

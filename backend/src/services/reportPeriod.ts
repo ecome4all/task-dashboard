@@ -373,7 +373,13 @@ export const DAILY_LOOK_BACK_DAYS = 7;
 export function findDailyRowForDate(
   tab: SheetTab,
   referenceDate: Date,
-  lookBackDays: number = DAILY_LOOK_BACK_DAYS
+  lookBackDays: number = DAILY_LOOK_BACK_DAYS,
+  // Narrows a row to the columns that will actually be reported, BEFORE
+  // deciding whether it has figures. Parvotsav's Meesho tab (15 Dec) carries
+  // Net Sales, which reads "0.00" on every blank future day, so a blank day
+  // counted as filled, was then emptied by the report's column list, and the
+  // client came back with no report while 13 December sat there filled in.
+  keepColumns: (fields: ReportField[]) => ReportField[] = (fields) => fields
 ): { date: string; fields: ReportField[] } | null {
   const dateIdx = findHeaderIndex(tab.headers, /date/i);
   if (dateIdx === -1) return null;
@@ -391,7 +397,7 @@ export function findDailyRowForDate(
     if (!parsed || Number.isNaN(parsed.getTime())) continue;
     if (parsed > latestAllowed || parsed < earliestAllowed) continue;
 
-    const fields = usableFields(tab.headers, row, [dateIdx]);
+    const fields = keepColumns(usableFields(tab.headers, row, [dateIdx]));
     // A row can carry a stray text column with no figures beside it (these
     // sheets keep a keyword column alongside the metrics), which once went to
     // a client on its own as a whole day's report. No figures, no day — and
@@ -402,6 +408,20 @@ export function findDailyRowForDate(
   }
 
   return best ? { date: best.date, fields: best.fields } : null;
+}
+
+// The daily tab's own table, without the side table that sits to its right.
+//
+// Several daily tabs keep a second table beside the first, a blank column or
+// two away: "date | Account Health | Orders | Sales | Stock | …", filled with
+// words ("OKK", "no sales"). Read as one table, its "Orders" and "Sales"
+// passed as the agreed Order and Sales columns, and went to clients as
+// "Orders: OKK / Sales: okk" (YouBuild, 15 Dec). The report's table ends at
+// the first column with no heading.
+export function firstTableOnly(tab: SheetTab): SheetTab {
+  const end = tab.headers.findIndex((h, i) => i > 0 && (h ?? "").trim() === "");
+  if (end === -1) return tab;
+  return { ...tab, headers: tab.headers.slice(0, end), rows: tab.rows.map((r) => r.slice(0, end)) };
 }
 
 // Where the daily tab's Date column stops running forward, if it does.
