@@ -19,6 +19,21 @@ const MONTHLY_HEADERS = [
   { label: "Keyword", value: "forensic files" },
 ];
 
+describe("onlyAgreedColumns — weekly_sku", () => {
+  // Read off Amar Enterprise's Weekly SKU Sales tab, 15 Dec.
+  it("keeps the product name when the sheet heads it SKU/Name", () => {
+    const kept = onlyAgreedColumns("weekly_sku", [
+      { label: "SKU/Name", value: "8 PIECE_MARBAL_SHEET_107" },
+      { label: "Spend", value: "132.15" },
+    ]).map((f) => f.label);
+    expect(kept).toEqual(["SKU/Name", "Spend"]);
+  });
+
+  it("still keeps a column headed plain Name", () => {
+    expect(onlyAgreedColumns("weekly_sku", [{ label: "Name", value: "TR04-B" }])).toHaveLength(1);
+  });
+});
+
 describe("onlyAgreedColumns — monthly", () => {
   const kept = onlyAgreedColumns("monthly", MONTHLY_HEADERS).map((f) => f.label);
 

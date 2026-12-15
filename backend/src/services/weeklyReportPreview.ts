@@ -134,6 +134,12 @@ const HEADER_ALIASES: Record<string, string> = {
   // client sheet generated from them. Correcting the sheets would mean
   // correcting all of them at once, and a sheet missed would go quiet again.
   "target achived": "target achieved",
+  // The SKU tab's product-name column. Amar Enterprise's sheet heads it
+  // "SKU/Name" (read 15 Dec), so its SKU report went out with the ASIN and
+  // no name for any product.
+  "sku/name": "name",
+  "sku / name": "name",
+  "sku name": "name",
 };
 
 // Tolerant of spacing and capitalisation, since the same column is spelled
