@@ -404,6 +404,42 @@ export function findDailyRowForDate(
   return best ? { date: best.date, fields: best.fields } : null;
 }
 
+// Where the daily tab's Date column stops running forward, if it does.
+//
+// The daily tab holds one month and is typed over in place each month, Date
+// column included. On 15 Dec YouBuild's read 1–10 December and then
+// "11 November, 12 November…", with 11–14 December's figures sitting in those
+// rows. The report reads the date, so it took 10 December as the latest day
+// and nothing on screen said why that client was four days behind the rest.
+//
+// A row earlier than the one above it is the break. So is one more than 31
+// days after it: dates carry no year, so in January a leftover "11 December"
+// reads as December of this year, eleven months ahead rather than one behind.
+// Rows with no date are skipped, not treated as a break.
+export function findDateBreak(
+  tab: SheetTab,
+  referenceDate: Date
+): { from: string; to: string } | null {
+  const dateIdx = findHeaderIndex(tab.headers, /date/i);
+  if (dateIdx === -1) return null;
+
+  const MAX_FORWARD_MS = 31 * 24 * 60 * 60 * 1000;
+  let previous: { raw: string; on: Date } | null = null;
+
+  for (const row of tab.rows) {
+    const raw = (row[dateIdx] ?? "").trim();
+    const on = parseSheetDate(raw, referenceDate);
+    if (!on || Number.isNaN(on.getTime())) continue;
+
+    if (previous) {
+      const gap = on.getTime() - previous.on.getTime();
+      if (gap < 0 || gap > MAX_FORWARD_MS) return { from: previous.raw, to: raw };
+    }
+    previous = { raw, on };
+  }
+  return null;
+}
+
 // Tab 2 (daily): every row whose Date falls within the current week's date
 // range gets surfaced (not just one) -- the reviewing human picks which
 // date(s) matter, per the "the client will handle it" design.

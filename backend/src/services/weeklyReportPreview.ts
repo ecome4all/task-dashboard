@@ -5,6 +5,7 @@ import {
   findWeeklyRowFields,
   findDailyRowsInWeek,
   findDailyRowForDate,
+  findDateBreak,
   findSkuRows,
   findMonthlyRowFields,
   ReportField,
@@ -282,6 +283,11 @@ export interface WeeklyReportPreview {
   // client heads it with this rather than with today's date: the numbers must
   // never be presented as a different day's than the one they came from.
   dailyDate?: string;
+  // Daily reports only: where the sheet's Date column stops running forward,
+  // e.g. "10 December" followed by "11 November". The rows after it may hold
+  // this month's figures under last month's dates, which the report then
+  // skips. See findDateBreak.
+  dateBreak?: { from: string; to: string };
 }
 
 function withPercentSuffix(fields: ReportField[]): ReportField[] {
@@ -331,6 +337,7 @@ export async function buildReport(
   const month = currentMonthName(referenceDate);
   const sections: ReportSection[] = [];
   let dailyDate: string | undefined;
+  let dateBreak: { from: string; to: string } | undefined;
 
   const { tab, tabNames } = await readTabForKind(spreadsheetId, kind);
   if (!tab) return { week, month, sections, emptyReason: "no_tab", tabsInSheet: tabNames };
@@ -345,6 +352,7 @@ export async function buildReport(
   const leftOutOf = (fields: ReportField[]) => agreedColumnsLeftOut(kind, tab.headers, fields);
 
   if (kind === "daily") {
+    dateBreak = findDateBreak(tab, referenceDate) ?? undefined;
     const latest = findDailyRowForDate(tab, referenceDate);
     const fields = latest ? onlyAgreedColumns(kind, latest.fields) : [];
     if (latest && fields.length > 0) {
@@ -399,7 +407,7 @@ export async function buildReport(
     }
   }
 
-  return { week, month, sections, dailyDate, emptyReason };
+  return { week, month, sections, dailyDate, dateBreak, emptyReason };
 }
 
 // The combined read: the weekly and daily tables at once, for the Weekly

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { currentWeekNumber, currentMonthName, findWeeklyRowFields, findDailyRowsInWeek } from "./reportPeriod";
+import { currentWeekNumber, currentMonthName, findWeeklyRowFields, findDailyRowsInWeek, findDateBreak } from "./reportPeriod";
 
 describe("currentWeekNumber", () => {
   it("days 1-7 are week 1", () => {
@@ -104,5 +104,46 @@ describe("findDailyRowsInWeek", () => {
       rows: [["2026-07-31", "1"]],
     };
     expect(findDailyRowsInWeek(longMonth, new Date(2026, 6, 25))).toHaveLength(1);
+  });
+});
+
+describe("findDateBreak", () => {
+  const dec15 = new Date(2026, 11, 15);
+
+  // YouBuild's daily tab on 15 Dec: this month's dates typed over last
+  // month's only as far as the 10th.
+  it("finds where the dates go back to last month", () => {
+    const tab = {
+      headers: ["Date", "Spend"],
+      rows: [
+        ["9 December", "342"],
+        ["10 December", "468"],
+        ["11 November", "309"],
+        ["12 November", "358"],
+      ],
+    };
+    expect(findDateBreak(tab, dec15)).toEqual({ from: "10 December", to: "11 November" });
+  });
+
+  it("is quiet on a month that runs forward, blank rows included", () => {
+    const tab = {
+      headers: ["Date", "Spend"],
+      rows: [["1 December", "34"], ["", ""], ["2 December", "0"], ["31 December", ""]],
+    };
+    expect(findDateBreak(tab, dec15)).toBeNull();
+  });
+
+  // Dates carry no year, so in January last month's leftover reads as
+  // December of this year: eleven months ahead, not one behind.
+  it("finds a leftover December in January", () => {
+    const tab = {
+      headers: ["Date", "Spend"],
+      rows: [["10 January", "1"], ["11 December", "2"]],
+    };
+    expect(findDateBreak(tab, new Date(2027, 0, 12))).toEqual({ from: "10 January", to: "11 December" });
+  });
+
+  it("returns nothing for a tab with no Date column", () => {
+    expect(findDateBreak({ headers: ["Spend"], rows: [["1"]] }, dec15)).toBeNull();
   });
 });

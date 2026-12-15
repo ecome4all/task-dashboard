@@ -581,6 +581,10 @@ export interface WeeklyReportPreview {
   // this is often an earlier day than the one asked for — which is why the
   // message is headed with this and not with the chosen date.
   dailyDate?: string;
+  // Daily reports only: where the sheet's Date column stops running forward
+  // ("10 December" then "11 November"). Rows past it may hold this month's
+  // figures under the wrong date, and the report skips them.
+  dateBreak?: { from: string; to: string };
 }
 
 // Reads one of this client's linked Google Sheets for the current week's

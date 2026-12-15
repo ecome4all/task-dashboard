@@ -835,6 +835,22 @@ export default function WeeklyReports() {
                       Numbers are for {state.preview.dailyDate}.
                     </p>
                   )}
+                  {/* The daily tab is typed over each month, dates included.
+                      Where the dates stop running forward, the rows after may
+                      be this month's figures under last month's dates — and the
+                      report skips them, so this client looks days behind. */}
+                  {kind === "daily" && !state.loading && state.preview?.dateBreak && (
+                    <div className="left-out" style={{ marginTop: 0, marginBottom: 10 }}>
+                      <strong>
+                        ⚠ Dates in this sheet go from {state.preview.dateBreak.from} back to{" "}
+                        {state.preview.dateBreak.to}.
+                      </strong>
+                      <div>
+                        Rows after that may hold this month's figures under the wrong date, and they are
+                        not read. Fix the Date column in the sheet and load again.
+                      </div>
+                    </div>
+                  )}
                   {!state.loading && !state.loadError && state.preview && state.preview.sections.length > 0 && (
                     <div style={{ display: "flex", gap: 24, flexWrap: "wrap" }}>
                       <div style={{ flex: "1 1 340px", minWidth: 280 }}>
