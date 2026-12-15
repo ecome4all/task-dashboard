@@ -390,12 +390,19 @@ export function findDailyRowForDate(
   const latestAllowed = new Date(year, month, day, 23, 59, 59);
   const earliestAllowed = new Date(year, month, day - lookBackDays);
 
+  // A day is filled once its Spend is. The listing counts are typed in early,
+  // so on 15 Dec Mankaya's row for that day held them and nothing else, and
+  // went out as the day's report with no spend or sales in it. Zero spend is
+  // a value. A tab with no Spend column falls back to "any figure".
+  const spendIdx = findHeaderIndex(tab.headers, /spend/i);
+
   let best: { date: string; fields: ReportField[]; on: Date } | null = null;
 
   for (const row of tab.rows) {
     const parsed = parseSheetDate(row[dateIdx] ?? "", referenceDate);
     if (!parsed || Number.isNaN(parsed.getTime())) continue;
     if (parsed > latestAllowed || parsed < earliestAllowed) continue;
+    if (spendIdx !== -1 && !looksNumeric(row[spendIdx] ?? "")) continue;
 
     const fields = keepColumns(usableFields(tab.headers, row, [dateIdx]));
     // A row can carry a stray text column with no figures beside it (these

@@ -192,3 +192,27 @@ describe("firstTableOnly", () => {
     expect(firstTableOnly(tab)).toBe(tab);
   });
 });
+
+describe("findDailyRowForDate — a day counts once its Spend is filled", () => {
+  // Mankaya's Amazon tab, 15 Dec: listing counts typed in, nothing else yet.
+  const tab = {
+    headers: ["Date", "Spend", "Sales", "Active Listing"],
+    rows: [
+      ["14 December", "0", "0", "18"],
+      ["15 December", "", "", "18"],
+    ],
+  };
+
+  it("skips a day with only the listing counts", () => {
+    expect(findDailyRowForDate(tab, new Date(2026, 11, 15))?.date).toBe("14 December");
+  });
+
+  it("counts zero spend as filled", () => {
+    expect(findDailyRowForDate(tab, new Date(2026, 11, 14))?.date).toBe("14 December");
+  });
+
+  it("falls back to any figure on a tab with no Spend column", () => {
+    const noSpend = { headers: ["Date", "Sales"], rows: [["15 December", "12"]] };
+    expect(findDailyRowForDate(noSpend, new Date(2026, 11, 15))?.date).toBe("15 December");
+  });
+});
